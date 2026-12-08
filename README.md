@@ -30,6 +30,10 @@
 
 </div>
 
+> [!WARNING]
+> **This project is archived and no longer maintained.**
+> 
+> It was an experimental build based on an existing client. For an actively maintained, native YouTube Music desktop client written from scratch in Rust (**Linux only**), please check out **[Neiro](https://github.com/egehansimarikk/Neiro)**.
 ---
 > [!IMPORTANT]
 > **YTM Hybrid is not a piracy tool.**
