@@ -571,7 +571,7 @@ settings-discord = Show on Discord
 settings-discord-detail = Put the track you are playing on your Discord profile
 settings-discord-name = Status name
 settings-discord-name-detail = What the status is called after the "Listening to" that your friends see
-settings-discord-name-YTM Hybrid = YTM Hybrid
+settings-discord-name-ytm-hybrid = YTM Hybrid
 settings-discord-name-provider = Provider
 settings-discord-name-music = Music
 settings-discord-name-title = Title
@@ -588,7 +588,6 @@ settings-discord-buttons-detail = Links under the status for your friends to ope
 settings-discord-buttons-pick = Choose buttons
 # the Discord status when the track is left out of it
 discord-listening = Listening to music
-get-YTM Hybrid = Get YTM Hybrid
 settings-fullscreen-controls-autohide-automatic = Automatic
 settings-fullscreen-controls-autohide-always-hidden = Always hidden
 settings-fullscreen-controls-autohide-always-shown = Always shown

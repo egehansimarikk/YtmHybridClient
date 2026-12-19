@@ -74,7 +74,7 @@ impl DiscordName {
 
     pub fn key(self) -> &'static str {
         match self {
-            Self::YtmHybrid => "settings-discord-name-YTM Hybrid",
+            Self::YtmHybrid => "settings-discord-name-ytm-hybrid",
             Self::Provider => "settings-discord-name-provider",
             Self::Music => "settings-discord-name-music",
             Self::Title => "settings-discord-name-title",

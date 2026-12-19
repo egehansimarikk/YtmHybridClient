@@ -3096,7 +3096,7 @@ impl SettingsView {
         .item(
             MenuItem::new(
                 "discord-button-ytm-hybrid",
-                t!("settings-discord-name-YTM Hybrid"),
+                t!("settings-discord-name-ytm-hybrid"),
             )
             .selected(ytm_hybrid)
             .on_click(cx.listener(move |this, _, _, cx| {

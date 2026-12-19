@@ -460,7 +460,7 @@ settings-discord = Discord に表示
 settings-discord-detail = 再生中の曲を Discord のプロフィールに表示する
 settings-discord-name = ステータス名
 settings-discord-name-detail = フレンドに見える「再生中」の後に続くステータスの名前
-settings-discord-name-YTM Hybrid = YTM Hybrid
+settings-discord-name-ytm-hybrid = YTM Hybrid
 settings-discord-name-provider = サービス
 settings-discord-name-music = 音楽
 settings-discord-name-title = タイトル
@@ -477,7 +477,6 @@ settings-discord-buttons-detail = ステータスの下にフレンドが開け�
 settings-discord-buttons-pick = ボタンを選ぶ
 # the Discord status when the track is left out of it
 discord-listening = 音楽を再生中
-get-YTM Hybrid = YTM Hybrid を入手
 settings-fullscreen-controls-autohide-automatic = 自動
 settings-fullscreen-controls-autohide-always-hidden = 常に隠す
 settings-fullscreen-controls-autohide-always-shown = 常に表示

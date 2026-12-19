@@ -485,7 +485,7 @@ settings-discord = Discord'da göster
 settings-discord-detail = Dinlediğin parçayı Discord profilinde göster
 settings-discord-name = Durum adı
 settings-discord-name-detail = Arkadaşlarının gördüğü "Dinliyor" ifadesinden sonra durumun adı
-settings-discord-name-YTM Hybrid = YTM Hybrid
+settings-discord-name-ytm-hybrid = YTM Hybrid
 settings-discord-name-provider = Servis
 settings-discord-name-music = Müzik
 settings-discord-name-title = Başlık
@@ -502,7 +502,6 @@ settings-discord-buttons-detail = Durumun altında arkadaşlarının açabilece�
 settings-discord-buttons-pick = Düğmeleri seç
 # the Discord status when the track is left out of it
 discord-listening = Müzik dinliyor
-get-YTM Hybrid = YTM Hybrid'yı edin
 settings-fullscreen-controls-autohide-automatic = Otomatik
 settings-fullscreen-controls-autohide-always-hidden = Her zaman gizli
 settings-fullscreen-controls-autohide-always-shown = Her zaman görünür
