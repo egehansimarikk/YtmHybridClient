@@ -27,6 +27,14 @@ pub const AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY: u32 = 0x0800_0000;
 
 const MAX_DELAY_CAPACITY: usize = 16384;
 const DEFAULT_RAMP_DURATION: Duration = Duration::from_millis(30);
+const MODE_COUNT: usize = SpatialMode::ALL.len();
+
+#[inline]
+const fn one_hot(mode: SpatialMode) -> [f32; MODE_COUNT] {
+    let mut target = [0.0; MODE_COUNT];
+    target[mode as usize] = 1.0;
+    target
+}
 
 // ==============================================================================
 // Error Handling
@@ -584,7 +592,10 @@ struct SpatialDspCore {
     wide_er_lp_l: f32,
     wide_er_lp_r: f32,
     last_mode: SpatialMode,
-    prev_mode: SpatialMode,
+    weights: [f32; MODE_COUNT],
+    start_weights: [f32; MODE_COUNT],
+    /// Tracks whether ConcertHall reverb buffers have been written since last retirement.
+    hall_active: bool,
     fader: CrossFader,
     was_active: bool,
 }
@@ -647,7 +658,9 @@ impl SpatialDspCore {
             wide_er_lp_l: 0.0,
             wide_er_lp_r: 0.0,
             last_mode: SpatialMode::Off,
-            prev_mode: SpatialMode::Off,
+            weights: one_hot(SpatialMode::Off),
+            start_weights: one_hot(SpatialMode::Off),
+            hall_active: false,
             fader: CrossFader::new(DEFAULT_RAMP_DURATION, rate),
             was_active: false,
         }
@@ -658,6 +671,22 @@ impl SpatialDspCore {
         if self.sample_rate != rate {
             *self = Self::new(rate);
         }
+    }
+
+    fn reset_hall(&mut self) {
+        self.hall_comb_l1.reset();
+        self.hall_comb_l2.reset();
+        self.hall_comb_l3.reset();
+        self.hall_comb_l4.reset();
+        self.hall_comb_r1.reset();
+        self.hall_comb_r2.reset();
+        self.hall_comb_r3.reset();
+        self.hall_comb_r4.reset();
+        self.hall_ap_l1.reset();
+        self.hall_ap_l2.reset();
+        self.hall_ap_r1.reset();
+        self.hall_ap_r2.reset();
+        self.hall_active = false;
     }
 
     fn reset(&mut self) {
@@ -679,18 +708,7 @@ impl SpatialDspCore {
         self.ap_r3.reset();
         self.delay_l.reset();
         self.delay_r.reset();
-        self.hall_comb_l1.reset();
-        self.hall_comb_l2.reset();
-        self.hall_comb_l3.reset();
-        self.hall_comb_l4.reset();
-        self.hall_comb_r1.reset();
-        self.hall_comb_r2.reset();
-        self.hall_comb_r3.reset();
-        self.hall_comb_r4.reset();
-        self.hall_ap_l1.reset();
-        self.hall_ap_l2.reset();
-        self.hall_ap_r1.reset();
-        self.hall_ap_r2.reset();
+        self.reset_hall();
         self.studio_side_hp_state = 0.0;
         self.studio_er_lp_l = 0.0;
         self.studio_er_lp_r = 0.0;
@@ -700,6 +718,11 @@ impl SpatialDspCore {
         self.front_er_lp_r = 0.0;
         self.wide_er_lp_l = 0.0;
         self.wide_er_lp_r = 0.0;
+        let off = one_hot(SpatialMode::Off);
+        self.last_mode = SpatialMode::Off;
+        self.weights = off;
+        self.start_weights = off;
+        self.fader.samples_remaining = 0;
         self.was_active = false;
     }
 
@@ -707,35 +730,52 @@ impl SpatialDspCore {
     fn process_stereo(&mut self, l: f32, r: f32, mode: SpatialMode) -> (f32, f32) {
         self.was_active = true;
         if mode != self.last_mode {
-            self.prev_mode = self.last_mode;
+            // Preserve the current live blend weights when retargeting mid-transition.
+            // This guarantees weight-value continuity without freezing audio samples.
+            self.start_weights = self.weights;
             self.last_mode = mode;
             self.fader.trigger();
+        }
+
+        let target = one_hot(mode);
+        if self.fader.is_fading() {
+            let (_, progress) = self.fader.next_gains();
+            let inv = 1.0 - progress;
+            for i in 0..MODE_COUNT {
+                self.weights[i] = self.start_weights[i] * inv + target[i] * progress;
+            }
+            if !self.fader.is_fading() {
+                // Snap to exact one-hot target to prevent accumulated floating-point drift.
+                self.weights = target;
+                self.start_weights = target;
+            }
+        } else {
+            self.weights = target;
+            self.start_weights = target;
         }
 
         self.delay_l.push(l);
         self.delay_r.push(r);
 
-        let (g_old, g_new) = self.fader.next_gains();
-        let blending = g_old > 0.0001;
+        let w_off = self.weights[SpatialMode::Off as usize];
+        let w_subtle = self.weights[SpatialMode::Subtle as usize];
+        let w_studio = self.weights[SpatialMode::Studio as usize];
+        let w_front = self.weights[SpatialMode::FrontStage as usize];
+        let w_wide = self.weights[SpatialMode::WideStage as usize];
+        let w_hall = self.weights[SpatialMode::ConcertHall as usize];
 
-        let need_subtle =
-            mode == SpatialMode::Subtle || (blending && self.prev_mode == SpatialMode::Subtle);
-        let need_studio =
-            mode == SpatialMode::Studio || (blending && self.prev_mode == SpatialMode::Studio);
-        let need_front = mode == SpatialMode::FrontStage
-            || (blending && self.prev_mode == SpatialMode::FrontStage);
-        let need_wide_group = matches!(
-            mode,
-            SpatialMode::FrontStage | SpatialMode::WideStage | SpatialMode::ConcertHall
-        ) || (blending
-            && matches!(
-                self.prev_mode,
-                SpatialMode::FrontStage | SpatialMode::WideStage | SpatialMode::ConcertHall
-            ));
-        let need_wide_er = mode == SpatialMode::WideStage
-            || (blending && self.prev_mode == SpatialMode::WideStage);
-        let need_hall = mode == SpatialMode::ConcertHall
-            || (blending && self.prev_mode == SpatialMode::ConcertHall);
+        let need_subtle = w_subtle > 0.0;
+        let need_studio = w_studio > 0.0;
+        let need_front = w_front > 0.0;
+        let need_wide_er = w_wide > 0.0;
+        let need_hall = w_hall > 0.0;
+        let need_wide_group = need_front || need_wide_er || need_hall;
+
+        // Retire ConcertHall reverb buffers only after its weight has completed fading to exact 0.0
+        // so returning later never replays a stale tail, while interrupted fade-outs keep the tail live.
+        if self.hall_active && !need_hall {
+            self.reset_hall();
+        }
 
         let sr = self.sample_rate as f32;
         let itd_samples = 0.00042 * sr;
@@ -836,7 +876,7 @@ impl SpatialDspCore {
             (0.0, 0.0)
         };
 
-        if need_wide_er {
+        let wide_out = if need_wide_er {
             // Virtual 7.1 side & rear surround early reflection taps (15ms - 48ms)
             let t1 = (0.015 * sr) as usize;
             let t2 = (0.024 * sr) as usize;
@@ -855,9 +895,20 @@ impl SpatialDspCore {
                 + 0.24 * self.delay_l.read_int(t3)
                 - 0.16 * self.delay_r.read_int(t4);
             self.wide_er_lp_r += alpha * (raw_er_r - self.wide_er_lp_r);
-        }
 
-        let hall_reverb = if need_hall {
+            let mid = (cf_l + cf_r) * 0.48;
+            let er_wet = 0.28;
+            let (el_l, el_r) = self.surround_elevation.process_stereo(
+                (mid + wide_shaped_side) + self.wide_er_lp_l * er_wet,
+                (mid - wide_shaped_side) + self.wide_er_lp_r * er_wet,
+            );
+            (el_l * 0.76, el_r * 0.76)
+        } else {
+            (0.0, 0.0)
+        };
+
+        let hall_out = if need_hall {
+            self.hall_active = true;
             let in_l = l * 0.7 + r * 0.3;
             let in_r = r * 0.7 + l * 0.3;
 
@@ -872,47 +923,31 @@ impl SpatialDspCore {
 
             let diff_l = self.hall_ap_l2.process(self.hall_ap_l1.process(sum_l * 0.25));
             let diff_r = self.hall_ap_r2.process(self.hall_ap_r1.process(sum_r * 0.25));
-            (diff_l, diff_r)
+
+            let mid = (cf_l + cf_r) * 0.48;
+            let hall_wet = 0.44;
+            (
+                ((mid + hall_shaped_side) + diff_l * hall_wet) * 0.72,
+                ((mid - hall_shaped_side) + diff_r * hall_wet) * 0.72,
+            )
         } else {
             (0.0, 0.0)
         };
 
-        let mut eval = |m: SpatialMode| -> (f32, f32) {
-            match m {
-                SpatialMode::Off => (l, r),
-                SpatialMode::Subtle => subtle_out,
-                SpatialMode::Studio => studio_out,
-                SpatialMode::FrontStage => front_out,
-                SpatialMode::WideStage => {
-                    let mid = (cf_l + cf_r) * 0.48;
-                    let er_wet = 0.28;
-                    let (el_l, el_r) = self.surround_elevation.process_stereo(
-                        (mid + wide_shaped_side) + self.wide_er_lp_l * er_wet,
-                        (mid - wide_shaped_side) + self.wide_er_lp_r * er_wet,
-                    );
-                    (el_l * 0.76, el_r * 0.76)
-                }
-                SpatialMode::ConcertHall => {
-                    let mid = (cf_l + cf_r) * 0.48;
-                    let hall_wet = 0.44;
-                    (
-                        ((mid + hall_shaped_side) + hall_reverb.0 * hall_wet) * 0.72,
-                        ((mid - hall_shaped_side) + hall_reverb.1 * hall_wet) * 0.72,
-                    )
-                }
-            }
-        };
+        let out_l = w_off * l
+            + w_subtle * subtle_out.0
+            + w_studio * studio_out.0
+            + w_front * front_out.0
+            + w_wide * wide_out.0
+            + w_hall * hall_out.0;
+        let out_r = w_off * r
+            + w_subtle * subtle_out.1
+            + w_studio * studio_out.1
+            + w_front * front_out.1
+            + w_wide * wide_out.1
+            + w_hall * hall_out.1;
 
-        let (new_l, new_r) = eval(mode);
-        if blending {
-            let (old_l, old_r) = eval(self.prev_mode);
-            (
-                (old_l * g_old + new_l * g_new).clamp(-0.99, 0.99),
-                (old_r * g_old + new_r * g_new).clamp(-0.99, 0.99),
-            )
-        } else {
-            (new_l.clamp(-0.99, 0.99), new_r.clamp(-0.99, 0.99))
-        }
+        (out_l.clamp(-0.99, 0.99), out_r.clamp(-0.99, 0.99))
     }
 }
 
@@ -1125,18 +1160,69 @@ mod tests {
     use super::*;
     use rodio::buffer::SamplesBuffer;
 
+    fn assert_weights_valid(core: &SpatialDspCore) {
+        let sum: f32 = core.weights.iter().sum();
+        assert!(
+            (sum - 1.0).abs() < 1e-5,
+            "Weight sum drifted from 1.0: sum={sum}, weights={:?}",
+            core.weights
+        );
+        for &w in &core.weights {
+            assert!(
+                w.is_finite() && (-1e-6..=1.0 + 1e-6).contains(&w),
+                "Invalid weight value: {w} in {:?}",
+                core.weights
+            );
+        }
+    }
+
     #[test]
     fn stereo_phase_symmetry_on_mono_input() {
         let mut core = SpatialDspCore::new(48_000);
         for mode in SpatialMode::ALL {
             core.reset();
             core.last_mode = mode;
-            for i in 0..2048 {
+            core.weights = one_hot(mode);
+            core.start_weights = one_hot(mode);
+
+            let mut energy_l = 0.0_f64;
+            let mut energy_r = 0.0_f64;
+            let mut max_diff = 0.0_f32;
+            for i in 0..4096 {
                 let s = ((i as f32 * 0.05).sin()) * 0.4;
                 let (out_l, out_r) = core.process_stereo(s, s, mode);
                 assert!(
-                    (out_l - out_r).abs() < 1e-6,
-                    "mode={mode:?} sample={i}: L ({out_l}) != R ({out_r})"
+                    out_l.is_finite() && out_r.is_finite(),
+                    "Non-finite output for {mode:?} at sample {i}"
+                );
+                assert!(
+                    out_l.abs() <= 0.99 && out_r.abs() <= 0.99,
+                    "Clipped output for {mode:?} at sample {i}: ({out_l}, {out_r})"
+                );
+                max_diff = max_diff.max((out_l - out_r).abs());
+                energy_l += f64::from(out_l) * f64::from(out_l);
+                energy_r += f64::from(out_r) * f64::from(out_r);
+            }
+
+            if mode == SpatialMode::ConcertHall {
+                // ConcertHall intentionally uses asymmetric Schroeder comb/all-pass delays for stereo
+                // decorrelation; verify balanced, bounded, non-silent stereo energy instead of L == R.
+                let rms_l = (energy_l / 4096.0).sqrt();
+                let rms_r = (energy_r / 4096.0).sqrt();
+                assert!(rms_l > 0.05 && rms_r > 0.05, "ConcertHall output unexpectedly quiet");
+                let ratio = rms_l / rms_r;
+                assert!(
+                    (0.85..=1.18).contains(&ratio),
+                    "ConcertHall stereo energy imbalanced: rms_l={rms_l}, rms_r={rms_r}, ratio={ratio}"
+                );
+                assert!(
+                    max_diff > 1e-4,
+                    "Expected intentional stereo decorrelation in ConcertHall, got max_diff={max_diff}"
+                );
+            } else {
+                assert!(
+                    max_diff < 1e-6,
+                    "mode={mode:?}: max |L - R| ({max_diff}) exceeded 1e-6"
                 );
             }
         }
@@ -1144,7 +1230,21 @@ mod tests {
 
     #[test]
     fn click_free_transition_to_off() {
-        let input_samples = vec![0.5_f32; 9600];
+        // Use a short raised-cosine fade-in (256 frames) to avoid injecting an artificial
+        // 0.0 -> 0.5 DC step at t=0, whose delayed hall_comb_l1 echo (+0.0396 with no transition
+        // at all) otherwise arrives at frame 1558 mid-fade and masks the crossfade test.
+        let frames = 4800_usize;
+        let ramp_frames = 256_usize;
+        let mut input_samples = Vec::with_capacity(frames * 2);
+        for i in 0..frames {
+            let amp = if i < ramp_frames {
+                0.5 * 0.5 * (1.0 - (PI * i as f32 / ramp_frames as f32).cos())
+            } else {
+                0.5
+            };
+            input_samples.push(amp);
+            input_samples.push(amp);
+        }
         let buffer = SamplesBuffer::new(
             NonZero::new(2).unwrap(),
             NonZero::new(48_000).unwrap(),
@@ -1155,20 +1255,325 @@ mod tests {
         let mut source = processor.wrap_source(buffer);
 
         let mut prev_l = 0.0;
+        let mut prev_r = 0.0;
         for _ in 0..1000 {
             prev_l = source.next().unwrap();
-            let _ = source.next().unwrap();
+            prev_r = source.next().unwrap();
         }
 
         processor.set_enabled(false);
         for _ in 0..3000 {
             let l = source.next().unwrap();
-            let _ = source.next().unwrap();
+            let r = source.next().unwrap();
             assert!(
                 (l - prev_l).abs() < 0.02,
-                "Kapatma geçişinde ani sıçrama tespit edildi: prev={prev_l}, cur={l}"
+                "Kapatma geçişinde ani sıçrama tespit edildi (L): prev={prev_l}, cur={l}"
+            );
+            assert!(
+                (r - prev_r).abs() < 0.02,
+                "Kapatma geçişinde ani sıçrama tespit edildi (R): prev={prev_r}, cur={r}"
             );
             prev_l = l;
+            prev_r = r;
         }
+        // Confirm the transition actually settled back to the dry Off signal.
+        assert!((prev_l - 0.5).abs() < 1e-4 && (prev_r - 0.5).abs() < 1e-4);
+    }
+
+    #[test]
+    fn rapid_consecutive_mode_changes_are_click_free() {
+        let mut core = SpatialDspCore::new(48_000);
+        // Distinct stereo DC levels ensure any unblended mode jump shows up immediately on L or R.
+        let (in_l, in_r) = (0.5_f32, -0.35_f32);
+        let sequence = [
+            SpatialMode::Subtle,
+            SpatialMode::Studio,
+            SpatialMode::FrontStage,
+            SpatialMode::WideStage,
+            SpatialMode::ConcertHall,
+            SpatialMode::Off,
+            SpatialMode::ConcertHall,
+            SpatialMode::Subtle,
+            SpatialMode::Off,
+        ];
+
+        let (mut prev_l, mut prev_r) = core.process_stereo(in_l, in_r, SpatialMode::Off);
+        for &mode in &sequence {
+            // Switch every 250 samples (~5.2 ms), well before the 30 ms fade completes.
+            for step in 0..250 {
+                let (l, r) = core.process_stereo(in_l, in_r, mode);
+                assert_weights_valid(&core);
+                assert!(l.is_finite() && r.is_finite());
+                assert!(
+                    (l - prev_l).abs() < 0.02,
+                    "Discontinuity on L during {mode:?} step={step}: prev={prev_l}, cur={l}"
+                );
+                assert!(
+                    (r - prev_r).abs() < 0.02,
+                    "Discontinuity on R during {mode:?} step={step}: prev={prev_r}, cur={r}"
+                );
+                prev_l = l;
+                prev_r = r;
+            }
+        }
+
+        // Let the final transition to Off settle and confirm exact one-hot snap and signal return.
+        for step in 0..2000 {
+            let (l, r) = core.process_stereo(in_l, in_r, SpatialMode::Off);
+            assert_weights_valid(&core);
+            assert!(
+                (l - prev_l).abs() < 0.02 && (r - prev_r).abs() < 0.02,
+                "Discontinuity during settle step={step}: prev=({prev_l},{prev_r}), cur=({l},{r})"
+            );
+            prev_l = l;
+            prev_r = r;
+        }
+        assert_eq!(core.weights, one_hot(SpatialMode::Off));
+        assert!((prev_l - in_l).abs() < 1e-4 && (prev_r - in_r).abs() < 1e-4);
+    }
+
+    #[test]
+    fn settled_transitions_across_modes_are_click_free_stereo() {
+        let mut core = SpatialDspCore::new(48_000);
+        let (in_l, in_r) = (0.45_f32, -0.4_f32);
+        let pairs = [
+            SpatialMode::Off,
+            SpatialMode::Subtle,
+            SpatialMode::Studio,
+            SpatialMode::FrontStage,
+            SpatialMode::WideStage,
+            SpatialMode::ConcertHall,
+            SpatialMode::Studio,
+            SpatialMode::Off,
+        ];
+
+        let (mut prev_l, mut prev_r) = core.process_stereo(in_l, in_r, SpatialMode::Off);
+        for &mode in &pairs {
+            for step in 0..2000 {
+                let (l, r) = core.process_stereo(in_l, in_r, mode);
+                assert_weights_valid(&core);
+                assert!(
+                    (l - prev_l).abs() < 0.02 && (r - prev_r).abs() < 0.02,
+                    "Discontinuity transitioning to {mode:?} step={step}: prev=({prev_l},{prev_r}), cur=({l},{r})"
+                );
+                prev_l = l;
+                prev_r = r;
+            }
+            assert_eq!(core.weights, one_hot(mode));
+        }
+    }
+
+    #[test]
+    fn sine_wave_transitions_are_smooth_across_sample_rates() {
+        // Check 440 Hz and 1 kHz sines (both mono and stereo) across 44.1 / 48 / 96 kHz using
+        // second-difference analysis: |y[n] - 2*y[n-1] + y[n-2]| separates abrupt clicks from
+        // normal continuous waveform slope.
+        for &sr in &[44_100_u32, 48_000_u32, 96_000_u32] {
+            for &freq in &[440.0_f32, 1_000.0_f32] {
+                for &stereo_offset in &[0.0_f32, 0.9_f32] {
+                    let mut core = SpatialDspCore::new(sr);
+                    let fade_len = (DEFAULT_RAMP_DURATION.as_secs_f64() * sr as f64)
+                        .round()
+                        .max(1.0) as usize;
+                    let switch_every = (fade_len / 3).max(1);
+                    let amp = 0.45_f32;
+                    let omega = TAU * freq / sr as f32;
+                    let expected_d2 = amp * (omega * omega);
+                    // Allow generous headroom over steady-state curvature for HRTF/reverb transients,
+                    // while still catching any real step click (which produces large spikes > 0.05).
+                    let max_d2 = (expected_d2 * 12.0).max(0.035);
+
+                    let sequence = [
+                        SpatialMode::Subtle,
+                        SpatialMode::Studio,
+                        SpatialMode::FrontStage,
+                        SpatialMode::WideStage,
+                        SpatialMode::ConcertHall,
+                        SpatialMode::Off,
+                        SpatialMode::ConcertHall,
+                        SpatialMode::WideStage,
+                        SpatialMode::Off,
+                    ];
+
+                    let mut idx = 0_usize;
+                    let mut prev2 = (0.0_f32, 0.0_f32);
+                    let mut prev1 = (0.0_f32, 0.0_f32);
+
+                    // Warm up in Off so the second-difference history is initialized continuously.
+                    for _ in 0..8 {
+                        let t = idx as f32 * omega;
+                        let out = core.process_stereo(
+                            amp * t.sin(),
+                            amp * (t + stereo_offset).sin(),
+                            SpatialMode::Off,
+                        );
+                        prev2 = prev1;
+                        prev1 = out;
+                        idx += 1;
+                    }
+
+                    for &mode in &sequence {
+                        let mut prev_weights = core.weights;
+                        for step in 0..switch_every {
+                            let t = idx as f32 * omega;
+                            let out = core.process_stereo(
+                                amp * t.sin(),
+                                amp * (t + stereo_offset).sin(),
+                                mode,
+                            );
+                            assert_weights_valid(&core);
+                            assert!(out.0.is_finite() && out.1.is_finite());
+                            assert!(out.0.abs() <= 0.99 && out.1.abs() <= 0.99);
+
+                            // Confirm weight-value continuity on every sample (including retargeting).
+                            for i in 0..MODE_COUNT {
+                                let dw = (core.weights[i] - prev_weights[i]).abs();
+                                assert!(
+                                    dw < 0.01,
+                                    "Weight jump on mode={i} at sr={sr} freq={freq}: dw={dw}"
+                                );
+                            }
+                            prev_weights = core.weights;
+
+                            let d2_l = (out.0 - 2.0 * prev1.0 + prev2.0).abs();
+                            let d2_r = (out.1 - 2.0 * prev1.1 + prev2.1).abs();
+                            assert!(
+                                d2_l < max_d2 && d2_r < max_d2,
+                                "Second-difference spike at sr={sr} freq={freq} stereo_offset={stereo_offset} mode={mode:?} step={step}: d2=({d2_l}, {d2_r}), limit={max_d2}"
+                            );
+                            prev2 = prev1;
+                            prev1 = out;
+                            idx += 1;
+                        }
+                    }
+
+                    // Settle back to Off and verify exact one-hot weights.
+                    for _ in 0..(fade_len + 64) {
+                        let t = idx as f32 * omega;
+                        let out = core.process_stereo(
+                            amp * t.sin(),
+                            amp * (t + stereo_offset).sin(),
+                            SpatialMode::Off,
+                        );
+                        assert_weights_valid(&core);
+                        assert!(out.0.is_finite() && out.1.is_finite());
+                        assert!(out.0.abs() <= 0.99 && out.1.abs() <= 0.99);
+                        idx += 1;
+                    }
+                    assert_eq!(core.weights, one_hot(SpatialMode::Off));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dynamic_multitone_interrupted_transitions_in_and_out_of_off() {
+        let sr = 48_000_u32;
+        let mut core = SpatialDspCore::new(sr);
+        let modes = [
+            SpatialMode::Off,
+            SpatialMode::ConcertHall,
+            SpatialMode::Off,
+            SpatialMode::FrontStage,
+            SpatialMode::WideStage,
+            SpatialMode::Off,
+            SpatialMode::Subtle,
+            SpatialMode::Studio,
+            SpatialMode::ConcertHall,
+            SpatialMode::Off,
+        ];
+
+        let mut idx = 0_usize;
+        let mut prev2 = (0.0_f32, 0.0_f32);
+        let mut prev1 = (0.0_f32, 0.0_f32);
+        let sample_at = |i: usize| -> (f32, f32) {
+            let t = i as f32 / sr as f32;
+            let l = 0.25 * (TAU * 220.0 * t).sin() + 0.2 * (TAU * 730.0 * t).sin();
+            let r = 0.25 * (TAU * 330.0 * t).sin() + 0.2 * (TAU * 1110.0 * t).sin();
+            (l, r)
+        };
+
+        for _ in 0..8 {
+            let (l, r) = sample_at(idx);
+            let out = core.process_stereo(l, r, SpatialMode::Off);
+            prev2 = prev1;
+            prev1 = out;
+            idx += 1;
+        }
+
+        for (seg, &mode) in modes.iter().enumerate() {
+            // Varying sub-fade durations force retargeting at different ramp positions.
+            let len = 180 + (seg % 4) * 190;
+            for step in 0..len {
+                let (l, r) = sample_at(idx);
+                let out = core.process_stereo(l, r, mode);
+                assert_weights_valid(&core);
+                assert!(out.0.is_finite() && out.1.is_finite());
+                assert!(out.0.abs() <= 0.99 && out.1.abs() <= 0.99);
+
+                let d2_l = (out.0 - 2.0 * prev1.0 + prev2.0).abs();
+                let d2_r = (out.1 - 2.0 * prev1.1 + prev2.1).abs();
+                assert!(
+                    d2_l < 0.05 && d2_r < 0.05,
+                    "Click-like spike on multitone at seg={seg} mode={mode:?} step={step}: d2=({d2_l}, {d2_r})"
+                );
+                prev2 = prev1;
+                prev1 = out;
+                idx += 1;
+            }
+        }
+    }
+
+    #[test]
+    fn reset_during_active_transition_clears_state() {
+        let mut core = SpatialDspCore::new(48_000);
+        for _ in 0..400 {
+            let _ = core.process_stereo(0.4, -0.3, SpatialMode::ConcertHall);
+        }
+        assert!(core.fader.is_fading());
+        assert!(core.hall_active);
+        assert!(core.weights[SpatialMode::ConcertHall as usize] > 0.0);
+
+        core.reset();
+        assert_eq!(core.last_mode, SpatialMode::Off);
+        assert_eq!(core.weights, one_hot(SpatialMode::Off));
+        assert_eq!(core.start_weights, one_hot(SpatialMode::Off));
+        assert!(!core.fader.is_fading());
+        assert!(!core.hall_active);
+        assert!(!core.was_active);
+
+        // Next Off frame must pass through untouched with no ghost fade.
+        let out = core.process_stereo(0.3, -0.25, SpatialMode::Off);
+        assert!((out.0 - 0.3).abs() < 1e-6 && (out.1 + 0.25).abs() < 1e-6);
+    }
+
+    #[test]
+    fn concert_hall_retirement_and_interrupted_reentry() {
+        let mut core = SpatialDspCore::new(48_000);
+        // Settle in ConcertHall and populate the reverb delay buffers.
+        for i in 0..3000 {
+            let s = ((i as f32 * 0.08).sin()) * 0.4;
+            let _ = core.process_stereo(s, -s, SpatialMode::ConcertHall);
+        }
+        assert!(core.hall_active);
+
+        // Interrupted ConcertHall -> Off -> ConcertHall keeps the live reverb tail active.
+        for _ in 0..400 {
+            let _ = core.process_stereo(0.2, -0.2, SpatialMode::Off);
+        }
+        assert!(core.hall_active);
+        assert!(core.weights[SpatialMode::ConcertHall as usize] > 0.0);
+        for _ in 0..2000 {
+            let _ = core.process_stereo(0.2, -0.2, SpatialMode::ConcertHall);
+        }
+        assert!(core.hall_active);
+        assert_eq!(core.weights, one_hot(SpatialMode::ConcertHall));
+
+        // Completed ConcertHall -> Studio retires reverb buffers deterministically once weight hits 0.0.
+        for _ in 0..1600 {
+            let _ = core.process_stereo(0.0, 0.0, SpatialMode::Studio);
+        }
+        assert_eq!(core.weights[SpatialMode::ConcertHall as usize], 0.0);
+        assert!(!core.hall_active);
     }
 }
