@@ -190,7 +190,7 @@ jobs:
         env:
           TARGET: ${{ matrix.target }}
         run: |
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSourcePath=..\..\target\$env:TARGET\release" "/DAppVersion=0.4.4" "/DOutputDir=dist" "scripts/windows/ytmhybrid.iss"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DSourcePath=..\..\target\$env:TARGET\release" "/DAppVersion=0.4.4" "/DOutputDir=..\..\dist" "scripts/windows/ytmhybrid.iss"
 
       - name: sign the installer
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch' && env.SIGNPATH_API_TOKEN != ''

@@ -152,13 +152,19 @@ jobs:
         uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
         with:
           path: scripts/windows/ytmhybrid.iss
-          options: /DSourcePath=..\..\target\release /DAppVersion=0.4.4 /DOutputDir=dist
+          options: /DSourcePath=..\..\target\release /DAppVersion=0.4.4 /DOutputDir=..\..\dist
 
-      - name: Copy install-msix.bat to dist
+      - name: Stage standalone ytm-hybrid.exe and install-msix.bat
         shell: pwsh
         run: |
+          if (Test-Path "target\release\ytm-hybrid.exe") {
+              Copy-Item "target\release\ytm-hybrid.exe" -Destination "dist\ytm-hybrid.exe" -Force
+              Write-Host "ytm-hybrid.exe dist/ klasörüne kopyalandı."
+          } else {
+              throw "target/release/ytm-hybrid.exe bulunamadı!"
+          }
           if (Test-Path "scripts\windows\install-msix.bat") {
-              Copy-Item "scripts\windows\install-msix.bat" -Destination "dist\"
+              Copy-Item "scripts\windows\install-msix.bat" -Destination "dist\install-msix.bat" -Force
               Write-Host "install-msix.bat dist/ klasörüne kopyalandı."
           } else {
               Write-Warning "scripts/windows/install-msix.bat bulunamadı!"
@@ -167,12 +173,16 @@ jobs:
       - name: Generate SHA256 checksums
         shell: pwsh
         run: |
-          cd dist
-          $files = Get-ChildItem -File -Exclude "SHA256SUMS*"
+          Set-Location dist
+          $files = Get-ChildItem -File | Where-Object { $_.Name -notlike "SHA256SUMS*" } | Sort-Object Name
+          if (-not $files) {
+              throw "dist/ içinde checksum oluşturulacak dosya bulunamadı!"
+          }
           $files | ForEach-Object {
-              $hash = (Get-FileHash $_.Name -Algorithm SHA256).Hash.ToLower()
+              $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
               "$hash  $($_.Name)"
           } | Out-File -FilePath "SHA256SUMS-windows.txt" -Encoding utf8
+          Get-Content "SHA256SUMS-windows.txt"
 
       - name: Upload Windows artifacts
         uses: actions/upload-artifact@v4

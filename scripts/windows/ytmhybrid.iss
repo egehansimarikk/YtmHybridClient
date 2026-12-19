@@ -10,7 +10,9 @@
   #define SourcePath "."
 #endif
 #define SourceExe SourcePath + "\ytm-hybrid.exe"
-#define OutputDir "."
+#ifndef OutputDir
+  #define OutputDir "."
+#endif
 #define SetupName "YTMHybrid-v" + AppVersion + "-Setup"
 #ifndef AppIcon
   #define AppIcon "YTMHybridClientlogo(RUST).ico"
