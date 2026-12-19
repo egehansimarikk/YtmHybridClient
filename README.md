@@ -42,6 +42,14 @@
 >
 > Features aimed at ripping, downloading, distributing, or gaining access to protected streaming content are out of scope for the project.
 
+## Screenshots
+
+| Home | Playlist |
+| :---: | :---: |
+| ![Home page](assets/screenshots/01-home-page.png) | ![Playlist view](assets/screenshots/02-playlist-view.png) |
+| **Lyrics (Fullscreen)** | **Artist** |
+| ![Fullscreen lyrics view](assets/screenshots/03-lyrics-view-fullscreen.png) | ![Artist page](assets/screenshots/04-artist-page.png) |
+
 ## Features
 
 - **YouTube Music streaming** with native ytmusic-rs integration

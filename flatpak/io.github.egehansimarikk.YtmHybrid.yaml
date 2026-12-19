@@ -1,0 +1,85 @@
+id: io.github.egehansimarikk.YtmHybrid
+branch: stable
+
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+
+command: ytm-hybrid
+finish-args:
+  - --socket=wayland # Permission needed to show the window
+  - --socket=fallback-x11 # Permission needed to show the window on legacy windowing systems
+  - --socket=pulseaudio # Play audio
+  - --device=dri # GPU acceleration
+  - --share=network # Internet access
+  - --share=ipc
+  - --filesystem=xdg-run/pipewire-0:ro
+  - --filesystem=xdg-music:ro # Local music playback
+  # Discord Rich Presence IPC sockets (native & Flatpak Discord)
+  - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/discord-ipc-1
+  - --filesystem=xdg-run/discord-ipc-2
+  - --filesystem=xdg-run/app/com.discordapp.Discord:create
+  - --filesystem=xdg-run/app/com.discordapp.DiscordCanary:create
+
+  # Session Bus Permissions
+  - --talk-name=org.gnome.SettingsDaemon.MediaKeys
+  - --talk-name=org.freedesktop.ScreenSaver
+  - --talk-name=org.kde.StatusNotifierWatcher
+
+  # MPRIS media controls
+  - --own-name=org.mpris.MediaPlayer2.ytm-hybrid
+
+modules:
+  - name: ytm-hybrid
+    buildsystem: simple
+    build-options:
+      append-path: /usr/lib/sdk/rust-stable/bin
+      env:
+        CARGO_HOME: /run/build/ytm-hybrid/cargo
+        CARGO_NET_OFFLINE: 'true'
+    sources:
+      # For Flathub submission, switch to `type: git` with `tag: v0.4.4` and exact `commit:`:
+      #- type: git
+      #  url: https://github.com/egehansimarikk/YtmHybridClient.git
+      #  tag: v0.4.4
+
+      # Local source directory for development builds:
+      - type: dir
+        path: ..
+        skip:
+        - .git
+        - .direnv
+        - .flatpak-builder
+        - target
+        - dist
+        - result
+        - vendor
+        - flatpak/flatpak
+        - flatpak/flatpak-repo
+
+      # Offline Cargo sources generated via flatpak-cargo-generator:
+      - cargo-sources.json
+    build-commands:
+      - test -f cargo/config && mv cargo/config cargo/config.toml || true
+
+      - cargo build --offline --locked --release --package ytm-hybrid
+
+      # Install binary
+      - install -Dm755 "target/release/ytm-hybrid" /app/bin/ytm-hybrid
+
+      # Install desktop icons
+      - for icon in assets/linux/icons/hicolor/*/apps/ytm-hybrid.png; do install -Dm644 "$icon" "/app/share/icons/hicolor/$(basename "$(dirname "$(dirname "$icon")")")/apps/io.github.egehansimarikk.YtmHybrid.png"; done
+
+      # Install desktop entry and AppStream metainfo
+      - install -d /app/share/applications /app/share/metainfo
+      - sed 's/^Icon=ytm-hybrid$/Icon=io.github.egehansimarikk.YtmHybrid/' assets/linux/ytm-hybrid.desktop > /app/share/applications/io.github.egehansimarikk.YtmHybrid.desktop
+      - install -Dm644 flatpak/io.github.egehansimarikk.YtmHybrid.metainfo.xml /app/share/metainfo/io.github.egehansimarikk.YtmHybrid.metainfo.xml
+
+      # Install licenses
+      - install -Dm644 LICENSE /app/share/licenses/io.github.egehansimarikk.YtmHybrid/LICENSE
+      - install -Dm644 assets/fonts/LICENSE.txt /app/share/licenses/io.github.egehansimarikk.YtmHybrid/LICENSE.Inter
+      - install -Dm644 assets/icons/LICENSE /app/share/licenses/io.github.egehansimarikk.YtmHybrid/icons/LICENSE
+      - for licence in assets/icons/*/LICENSE; do install -Dm644 "$licence" "/app/share/licenses/io.github.egehansimarikk.YtmHybrid/icons/LICENSE.$(basename "$(dirname "$licence")")"; done

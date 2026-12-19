@@ -70,12 +70,12 @@ echo "  All required Flatpak dependencies are installed."
 # Run flatpak-builder
 echo "==> Building Flatpak..."
 cd ..
-flatpak-builder --force-clean --user --disable-cache --repo flatpak/flatpak-repo flatpak/flatpak flatpak/flatpak-builder.yaml
+flatpak-builder --force-clean --user --disable-cache --repo flatpak/flatpak-repo flatpak/flatpak flatpak/io.github.egehansimarikk.YtmHybrid.yaml
 cd flatpak
 echo "==> Build complete!"
 
 echo "==> Packaging into .flatpak"
 
-flatpak build-bundle flatpak-repo sonora.flatpak io.github.nolight132.sonora
+flatpak build-bundle flatpak-repo ytm-hybrid.flatpak io.github.egehansimarikk.YtmHybrid
 
 echo "==> Finished"

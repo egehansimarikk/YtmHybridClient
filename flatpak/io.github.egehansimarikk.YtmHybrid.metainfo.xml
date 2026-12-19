@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.egehansimarikk.YtmHybrid</id>
+
+  <name>YTM Hybrid</name>
+  <developer id="io.github.egehansimarikk">
+    <name>Egehan Şımarık</name>
+  </developer>
+  <keywords>
+    <keyword>music</keyword>
+    <keyword>youtube</keyword>
+    <keyword>youtube-music</keyword>
+    <keyword>audio</keyword>
+    <keyword>player</keyword>
+  </keywords>
+  <summary>A native YouTube Music client, built with Rust and GPUI</summary>
+
+  <metadata_license>MIT</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <url type="homepage">https://github.com/egehansimarikk/YtmHybridClient</url>
+  <url type="bugtracker">https://github.com/egehansimarikk/YtmHybridClient/issues</url>
+  <url type="vcs-browser">https://github.com/egehansimarikk/YtmHybridClient</url>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+
+  <description>
+    <p>
+      YTM Hybrid is a native YouTube Music desktop client built with Rust and GPUI, featuring
+      gapless playback, spatial audio with smooth weighted crossfades, custom equalizer presets,
+      synced karaoke lyrics, scrobbling, Discord Rich Presence, and local file playback.
+    </p>
+  </description>
+
+  <content_rating type="oars-1.1" />
+
+  <provides>
+    <mediatype>audio/mpeg</mediatype>
+    <mediatype>audio/flac</mediatype>
+    <mediatype>audio/mp4</mediatype>
+    <mediatype>audio/aac</mediatype>
+    <mediatype>audio/ogg</mediatype>
+    <mediatype>audio/opus</mediatype>
+    <mediatype>audio/x-wav</mediatype>
+    <mediatype>audio/x-aiff</mediatype>
+    <mediatype>audio/webm</mediatype>
+    <mediatype>audio/x-matroska</mediatype>
+    <mediatype>audio/x-wavpack</mediatype>
+    <mediatype>audio/x-ape</mediatype>
+  </provides>
+
+  <releases>
+    <release version="0.4.4" date="2026-12-19" />
+  </releases>
+
+  <launchable type="desktop-id">io.github.egehansimarikk.YtmHybrid.desktop</launchable>
+
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/egehansimarikk/YtmHybridClient/main/assets/screenshots/01-home-page.png</image>
+      <caption>Home page</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/egehansimarikk/YtmHybridClient/main/assets/screenshots/02-playlist-view.png</image>
+      <caption>Playlist view</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/egehansimarikk/YtmHybridClient/main/assets/screenshots/03-lyrics-view-fullscreen.png</image>
+      <caption>Fullscreen lyrics view</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/egehansimarikk/YtmHybridClient/main/assets/screenshots/04-artist-page.png</image>
+      <caption>Artist page</caption>
+    </screenshot>
+  </screenshots>
+</component>
