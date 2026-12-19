@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, bail};
@@ -25,6 +26,87 @@ const PAGE: &str = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n\
 /// Libre.fm issues no API accounts, so the key and secret its protocol still asks for are ours
 /// and constant.
 const ANONYMOUS: &str = "sonora";
+
+const LASTFM_API_KEY_ENV: &str = "LASTFM_API_KEY";
+const LASTFM_API_SECRET_ENV: &str = "LASTFM_API_SECRET";
+const CREDENTIALS_FILE: &str = "credentials.json";
+
+#[derive(Debug, Default, Deserialize)]
+struct LastFmCredentialsFile {
+    lastfm_api_key: Option<String>,
+    lastfm_api_secret: Option<String>,
+}
+
+fn clean_value(value: Option<String>) -> Option<String> {
+    value
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+}
+
+fn credential_paths() -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    if let Some(config_dir) = dirs::config_dir() {
+        paths.push(config_dir.join("ytm-hybrid").join(CREDENTIALS_FILE));
+    }
+    paths.push(PathBuf::from(CREDENTIALS_FILE));
+    paths
+}
+
+fn load_credentials_file() -> LastFmCredentialsFile {
+    for path in credential_paths() {
+        let Ok(contents) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        match serde_json::from_str::<LastFmCredentialsFile>(&contents) {
+            Ok(parsed) => return parsed,
+            Err(error) => {
+                log::warn!(
+                    "scrobble: cannot parse {}: {error}",
+                    path.display()
+                );
+            }
+        }
+    }
+    LastFmCredentialsFile::default()
+}
+
+fn resolve_from_sources(
+    runtime_key: Option<String>,
+    runtime_secret: Option<String>,
+    file: LastFmCredentialsFile,
+    compile_key: Option<&str>,
+    compile_secret: Option<&str>,
+) -> Result<(String, String)> {
+    let key = clean_value(runtime_key)
+        .or_else(|| clean_value(file.lastfm_api_key))
+        .or_else(|| clean_value(compile_key.map(str::to_owned)));
+    let secret = clean_value(runtime_secret)
+        .or_else(|| clean_value(file.lastfm_api_secret))
+        .or_else(|| clean_value(compile_secret.map(str::to_owned)));
+
+    match (key, secret) {
+        (Some(key), Some(secret)) => Ok((key, secret)),
+        _ => bail!(
+            "Last.fm API credentials are missing. Set LASTFM_API_KEY and LASTFM_API_SECRET \
+             environment variables, or add \"lastfm_api_key\" and \"lastfm_api_secret\" to \
+             credentials.json."
+        ),
+    }
+}
+
+/// Resolves Last.fm API credentials in priority order:
+/// 1. Runtime env vars (`LASTFM_API_KEY`, `LASTFM_API_SECRET`)
+/// 2. Local `credentials.json` (app config dir, then working directory)
+/// 3. Compile-time env vars (`option_env!`)
+pub fn resolve_lastfm_credentials() -> Result<(String, String)> {
+    resolve_from_sources(
+        std::env::var(LASTFM_API_KEY_ENV).ok(),
+        std::env::var(LASTFM_API_SECRET_ENV).ok(),
+        load_credentials_file(),
+        option_env!("LASTFM_API_KEY"),
+        option_env!("LASTFM_API_SECRET"),
+    )
+}
 
 /// The last.fm 2.0 API. Libre.fm runs GNU FM, which answers the same methods at its own urls, so
 /// the two services are one type with different addresses.
@@ -73,7 +155,18 @@ impl Service for AudioScrobbler {
 
     async fn connect(&self, secret: Secret) -> Result<Account> {
         let (key, shared) = match secret {
-            Secret::Keys { key, secret } => (key.trim().to_owned(), secret.trim().to_owned()),
+            Secret::Keys { key, secret } => {
+                let key = key.trim().to_owned();
+                let secret = secret.trim().to_owned();
+                if !key.is_empty() && !secret.is_empty() {
+                    (key, secret)
+                } else if self.id == LASTFM.id {
+                    resolve_lastfm_credentials()?
+                } else {
+                    bail!("{} needs an api key and a secret", self.id);
+                }
+            }
+            Secret::None if self.id == LASTFM.id => resolve_lastfm_credentials()?,
             Secret::None => (ANONYMOUS.to_owned(), ANONYMOUS.to_owned()),
             _ => bail!("{} needs an api key and a secret", self.id),
         };
@@ -243,4 +336,90 @@ fn parameter(request: &str, name: &str) -> Option<String> {
         let (key, value) = pair.split_once('=')?;
         (key == name).then(|| percent_decode_str(value).decode_utf8_lossy().into_owned())
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn runtime_env_takes_highest_priority() {
+        let file = LastFmCredentialsFile {
+            lastfm_api_key: Some("file-key".to_owned()),
+            lastfm_api_secret: Some("file-secret".to_owned()),
+        };
+        let (k, s) = resolve_from_sources(
+            Some("  env-key  ".to_owned()),
+            Some(" env-secret ".to_owned()),
+            file,
+            Some("compile-key"),
+            Some("compile-secret"),
+        )
+        .unwrap();
+        assert_eq!(k, "env-key");
+        assert_eq!(s, "env-secret");
+    }
+
+    #[test]
+    fn credentials_file_overrides_compile_time_env() {
+        let file = LastFmCredentialsFile {
+            lastfm_api_key: Some("  file-key ".to_owned()),
+            lastfm_api_secret: Some("file-secret".to_owned()),
+        };
+        let (k, s) = resolve_from_sources(
+            Some("   ".to_owned()),
+            None,
+            file,
+            Some("compile-key"),
+            Some("compile-secret"),
+        )
+        .unwrap();
+        assert_eq!(k, "file-key");
+        assert_eq!(s, "file-secret");
+    }
+
+    #[test]
+    fn falls_back_to_compile_time_env() {
+        let (k, s) = resolve_from_sources(
+            Some("".to_owned()),
+            Some("  ".to_owned()),
+            LastFmCredentialsFile {
+                lastfm_api_key: Some("".to_owned()),
+                lastfm_api_secret: None,
+            },
+            Some("compile-key"),
+            Some(" compile-secret "),
+        )
+        .unwrap();
+        assert_eq!(k, "compile-key");
+        assert_eq!(s, "compile-secret");
+    }
+
+    #[test]
+    fn missing_credentials_returns_clear_error() {
+        let err = resolve_from_sources(
+            None,
+            Some("   ".to_owned()),
+            LastFmCredentialsFile::default(),
+            None,
+            Some(""),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("LASTFM_API_KEY"));
+        assert!(err.contains("LASTFM_API_SECRET"));
+        assert!(err.contains("credentials.json"));
+    }
+
+    #[test]
+    fn api_sig_matches_lastfm_md5_spec() {
+        let form = vec![
+            ("api_key".to_owned(), "mykey".to_owned()),
+            ("method".to_owned(), "auth.getSession".to_owned()),
+            ("token".to_owned(), "mytoken".to_owned()),
+        ];
+        let sig = signature(&form, "mysecret");
+        let expected = format!("{:x}", Md5::digest(b"api_keymykeymethodauth.getSessiontokenmytokenmysecret"));
+        assert_eq!(sig, expected);
+    }
 }

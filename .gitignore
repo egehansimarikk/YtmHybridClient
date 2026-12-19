@@ -43,5 +43,9 @@ venv/
 
 # --- OS / System Files ---
 .DS_Store
-Thumbs.dbdist/
+Thumbs.db
 dist/
+
+# --- Secrets / Local Credentials ---
+credentials.json
+.env
