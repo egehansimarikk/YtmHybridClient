@@ -3480,6 +3480,11 @@ impl SettingsView {
     /// Starts a link. A service with nothing to type goes straight to the browser; the rest put
     /// up the dialog with whatever was stored last time already in the fields.
     fn open_scrobble(&mut self, service: &'static str, link: Link, cx: &mut Context<Self>) {
+        if service == "lastfm" && music::scrobble::resolve_lastfm_credentials().is_ok() {
+            return self.scrobbling.update(cx, |scrobbling, cx| {
+                scrobbling.connect(service, Secret::None, cx)
+            });
+        }
         let account = self.settings.read(cx).account(service);
         let (first, second) = match link {
             Link::Browser => {

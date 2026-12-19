@@ -9,6 +9,8 @@ mod audioscrobbler;
 mod listenbrainz;
 mod maloja;
 
+pub use audioscrobbler::resolve_lastfm_credentials;
+
 /// A track shorter than this never counts, and a play this long always does. Last.fm wrote both
 /// rules and ListenBrainz and Maloja repeat them, so they belong to the play rather than to any
 /// one service.

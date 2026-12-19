@@ -109,6 +109,7 @@ impl Source for reqwest::Response {
 pub struct Spool {
     len: usize,
     /// The body length the server announced, which a body can size its own bookkeeping by.
+    #[allow(dead_code)]
     announced: Option<usize>,
     store: Store,
 }
@@ -147,6 +148,7 @@ impl Spool {
     }
 
     /// The body length the server announced, if it did.
+    #[allow(dead_code)]
     pub fn announced(&self) -> Option<usize> {
         self.announced
     }
@@ -156,6 +158,7 @@ impl Spool {
         self.len
     }
 
+    #[allow(dead_code)]
     pub fn is_empty(&self) -> bool {
         self.len == 0
     }
@@ -181,6 +184,7 @@ impl Spool {
 
     /// The bytes of `range`, which must lie within what has arrived. A spool in memory lends
     /// them where they are, and only one on disk pays for a copy.
+    #[allow(dead_code)]
     pub fn view(&self, range: Range<usize>) -> io::Result<Cow<'_, [u8]>> {
         match &self.store {
             Store::Memory(held) => {
@@ -192,6 +196,7 @@ impl Spool {
     }
 
     /// Overwrites the bytes at `at` with `bytes`, which must lie within what has arrived.
+    #[allow(dead_code)]
     pub fn write_at(&mut self, at: usize, bytes: &[u8]) -> io::Result<()> {
         let end = self.check(at, bytes.len())?;
         match &mut self.store {
@@ -287,6 +292,7 @@ pub struct Stream<B = Plain> {
 /// A handle on a [`Stream`] that does not keep it alive, for background work that should stop
 /// once nothing else wants the track. The download stops when the last strong handle goes,
 /// whatever weak ones are left.
+#[allow(dead_code)]
 pub struct WeakStream<B = Plain> {
     shared: Weak<Shared<B>>,
     arrived: watch::Receiver<usize>,
@@ -419,6 +425,7 @@ impl<B: Body> Stream<B> {
     /// This blocks whichever thread asks, bounded by the same patience a read has. It is for a
     /// question a reader would otherwise have to guess at, where guessing is worse than
     /// waiting: where in the file a position is, when the download has not reached it yet.
+    #[allow(dead_code)]
     pub fn awaiting<T>(
         &self,
         mut read: impl FnMut(&mut B, &mut Spool, bool) -> Option<T>,
@@ -468,6 +475,7 @@ impl<B: Body> Stream<B> {
         self.shared.state.lock().ok()?.failed.clone()
     }
 
+    #[allow(dead_code)]
     pub fn downgrade(&self) -> WeakStream<B> {
         WeakStream {
             shared: Arc::downgrade(&self.shared),
@@ -476,6 +484,7 @@ impl<B: Body> Stream<B> {
     }
 }
 
+#[allow(dead_code)]
 impl<B: Body> WeakStream<B> {
     pub fn upgrade(&self) -> Option<Stream<B>> {
         Some(Stream {
