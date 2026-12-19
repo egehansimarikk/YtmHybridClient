@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: October 20, 2026**
+**Last updated: December 19, 2026**
 
 ## Overview
 
@@ -13,15 +13,16 @@ YTM Hybrid is a desktop application that provides a native client for YouTube Mu
 YTM Hybrid stores the following data locally on your device:
 
 - **Authentication tokens**: SAPISID and 3PAPISID cookies for YouTube Music authentication
+- **Optional scrobbling credentials**: Local `credentials.json` (if you supply your own Last.fm API key/secret) and linked scrobbling session keys stored in app settings
 - **Application settings**: Your preferences for theme, playback settings, and other configuration
 - **Playback history**: Local record of played tracks (stored in `state.sqlite`)
-- **Library cache**: Downloaded metadata for your library (stored in `cache.sqlite`)
+- **Library & artwork cache**: Downloaded metadata (`cache.sqlite`) and cached album artwork
 
 All data is stored locally on your device in the following locations:
 
-- **Windows**: `%APPDATA%\ytm-hybrid\` or `%LOCALAPPDATA%\ytm-hybrid\`
-- **macOS**: `~/Library/Application Support/ytm-hybrid/`
-- **Linux**: `~/.local/share/ytm-hybrid/` or `$XDG_DATA_HOME/ytm-hybrid/`
+- **Windows**: `%APPDATA%\ytm-hybrid\` and `%LOCALAPPDATA%\ytm-hybrid\`
+- **macOS**: `~/Library/Application Support/ytm-hybrid/` and `~/Library/Caches/ytm-hybrid/`
+- **Linux**: `~/.local/share/ytm-hybrid/`, `~/.config/ytm-hybrid/`, and `~/.cache/ytm-hybrid/` (or the corresponding `$XDG_*_HOME` directories)
 
 ### Network Communication
 

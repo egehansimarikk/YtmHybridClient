@@ -1,21 +1,13 @@
 name: Bug report
-description: Report something that is broken
+description: Report something that is broken in YTM Hybrid
 labels: [bug, needs triage]
 
 body:
-  - type: markdown
-    attributes:
-      value: |
-        A log turns a bug report into a fix. Sonora writes one to
-        `~/.local/state/sonora/sonora.log` on Linux, `~/Library/Caches/sonora/sonora.log` on macOS
-        and `%LOCALAPPDATA%\sonora\sonora.log` on Windows. Reproduce the problem first, then attach
-        the tail of that file. `SONORA_LOG=debug` on the command line makes it more detailed.
-
   - type: textarea
     id: summary
     attributes:
-      label: What happens
-      description: What you did, what you expected, and what happened instead.
+      label: What happened
+      description: Briefly describe the bug and what you expected to happen instead.
     validations:
       required: true
 
@@ -23,102 +15,62 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      value: |
-        1.
-        2.
-        3.
-    validations:
-      required: true
-
-  - type: input
-    id: version
-    attributes:
-      label: Sonora version
-      description: The first line of the log file names it.
-      placeholder: 0.29.0
-    validations:
-      required: true
-
-  - type: dropdown
-    id: install
-    attributes:
-      label: How you installed it
-      options:
-        - Flatpak
-        - AUR
-        - Nix
-        - Homebrew
-        - macOS disk image
-        - Windows installer
-        - Built from source
-        - Other
+      placeholder: |
+        1. Open YTM Hybrid
+        2. Play a track / open Settings -> ...
+        3. Observe ...
     validations:
       required: true
 
   - type: dropdown
     id: os
     attributes:
-      label: Operating system
+      label: Operating System
       options:
-        - Linux
-        - macOS
-        - Windows
+        - Linux (AppImage / .deb / .tar.gz / source)
+        - Windows (Setup .exe / Portable / MSIX / source)
+        - macOS (.dmg / source)
     validations:
       required: true
 
   - type: input
-    id: os-detail
+    id: os_detail
     attributes:
-      label: Distribution or OS version
-      placeholder: CachyOS, macOS 15.3, Windows 11 24H2
+      label: OS version / distro
+      placeholder: "e.g. Ubuntu 24.04 (Wayland), Fedora 41, Windows 11 24H2, macOS 15"
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: YTM Hybrid version
+      placeholder: "e.g. 0.4.4"
     validations:
       required: true
 
   - type: dropdown
-    id: session
+    id: area
     attributes:
-      label: Session type
-      description: Linux only.
+      label: Area
       options:
-        - Wayland
-        - X11
-        - Not on Linux
+        - Playback / Audio / Spatial
+        - Last.fm / Scrobbling
+        - Authentication / WebView
+        - Lyrics
+        - Library and search
+        - UI / Themes / Localization
+        - Local music
+        - Packaging / CI
+        - Other
     validations:
       required: true
-
-  - type: input
-    id: desktop
-    attributes:
-      label: Desktop or compositor
-      description: Linux only.
-      placeholder: KDE, GNOME, Hyprland, niri
-    validations:
-      required: false
-
-  - type: input
-    id: gpu
-    attributes:
-      label: GPU and Vulkan driver
-      description: Anything visual needs this. `vulkaninfo --summary` on Linux prints the driver.
-      placeholder: AMD RX 7800 XT, RADV / Mesa 25.2
-    validations:
-      required: false
 
   - type: textarea
     id: logs
     attributes:
-      label: Log
-      description: The tail of sonora.log covering the moment it went wrong. Do not paste a screenshot of it.
+      label: Relevant logs (`RUST_LOG=debug`)
+      description: Paste any relevant warning/error output. Remove cookies or API secrets before posting.
       render: text
     validations:
-      required: true
-
-  - type: checkboxes
-    id: checks
-    attributes:
-      label: Before you submit
-      options:
-        - label: I searched the existing issues
-          required: true
-        - label: I am running the latest release
-          required: true
+      required: false

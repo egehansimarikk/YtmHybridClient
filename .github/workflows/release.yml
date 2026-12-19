@@ -60,6 +60,9 @@ jobs:
           key: ${{ runner.os }}-cargo-target-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Run Multi-Platform Linux Packaging Script
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: |
           if [ -f "./scripts/package.sh" ]; then
             chmod +x ./scripts/package.sh
@@ -131,13 +134,16 @@ jobs:
 
       - name: Run Windows Packaging Script (ZIP, MSIX, Portable)
         shell: pwsh
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: |
           if (Test-Path ".\scripts\package-windows.ps1") {
-              .\scripts\package-windows.ps1 -Version "0.4.3" -Build
+              .\scripts\package-windows.ps1 -Version "0.4.4" -Build
           } elseif (Test-Path ".\package-windows.ps1") {
-              .\package-windows.ps1 -Version "0.4.3" -Build
+              .\package-windows.ps1 -Version "0.4.4" -Build
           } elseif (Test-Path ".\packaging\package-windows.ps1") {
-              .\packaging\package-windows.ps1 -Version "0.4.3" -Build
+              .\packaging\package-windows.ps1 -Version "0.4.4" -Build
           } else {
               throw "package-windows.ps1 bulunamadı!"
           }
@@ -146,7 +152,7 @@ jobs:
         uses: Minionguyjpro/Inno-Setup-Action@v1.2.2
         with:
           path: scripts/windows/ytmhybrid.iss
-          options: /DSourcePath=..\..\target\release /DAppVersion=0.4.3 /DOutputDir=dist
+          options: /DSourcePath=..\..\target\release /DAppVersion=0.4.4 /DOutputDir=dist
 
       - name: Copy install-msix.bat to dist
         shell: pwsh
@@ -210,6 +216,9 @@ jobs:
           key: ${{ runner.os }}-cargo-target-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Build release binary & create DMG
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
         run: |
           cargo build --release --package ytm-hybrid
           if [ -f "./packaging/macos/build-dmg.sh" ]; then
@@ -222,7 +231,7 @@ jobs:
             [ ! -d "$BUNDLE_DIR" ] && BUNDLE_DIR="target/release/bundle/macos"
             APP_PATH=$(find "$BUNDLE_DIR" -maxdepth 1 -name "*.app" | head -n 1)
             APP_NAME=$(basename "$APP_PATH")
-            DMG_PATH="dist/YTM_Hybrid-v0.4.3-x64.dmg"
+            DMG_PATH="dist/YTM_Hybrid-v0.4.4-x64.dmg"
             rm -f "$DMG_PATH"
             create-dmg \
               --volname "YTM Hybrid" \
@@ -280,45 +289,48 @@ jobs:
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
           else
-            echo "VERSION=0.4.3" >> $GITHUB_OUTPUT
+            echo "VERSION=0.4.4" >> $GITHUB_OUTPUT
           fi
 
       - name: Create Release Notes
         run: |
           sed 's/^          //' << 'EOF' > RELEASE_NOTES.md
-          ## What's New in v0.4.3
+          ## What's New in v0.4.4
 
-          ### 🎛️ Spatial Audio & Equalizer Enhancements
-          - **Advanced Spatial Audio Modes**: Implemented acoustic stage profiles including *Subtle (Meier)*, *Studio (Monitors)*, *Front Stage (HRTF)*, *3D Surround (Wide)*, and *3D Concert Hall*.
-          - **Custom Equalizer Presets**: Integrated custom tuning presets for *Harman IEM*, *Phonk*, and *Hip-Hop*.
+          > **YTM Hybrid is back under active development!** After a long break, updates, fixes, and maintenance have officially resumed.
 
-          ### 🌐 Localization & UI Improvements
-          - **Multi-Language Support Expansion**: Added comprehensive localization (.ftl files) for English, Turkish, German, Spanish, French, Italian, Indonesian, Japanese, Russian, Ukrainian, Polish, Czech, Portuguese (Brazil), Simplified Chinese, and Albanian.
+          ### 🎧 Playback & Audio Reliability
+          - **Resilient Stream Error Handling**: Failed audio streams now emit `PlaybackEvent::Unavailable` instead of silently falling through to `PlaybackEvent::Ended`, with clear early-end diagnostic logging.
+          - **Smooth Spatial Crossfades**: Six-mode weighted crossfades prevent audio discontinuities during rapid mode switches.
 
-          ### 🛠️ CI/CD & Windows Inno Setup
-          - **Automated Inno Setup Installer**: Integrated GitHub Actions CI pipeline with Inno Setup to automatically build and compile professional Windows setup executables (`YTMHybrid-v0.4.3-Setup.exe`).
+          ### 🔑 Last.fm Credential Resolution
+          - **Direct Last.fm Login**: Credentials now resolve automatically from runtime env vars (`LASTFM_API_KEY`, `LASTFM_API_SECRET`), local `credentials.json`, or compile-time CI secrets—skipping the manual API key modal when configured.
+
+          ### 🌐 Localization, Branding & Cleanup
+          - **Turkish (`tr`) Localization Completed**: Added missing `wake-reason`, `runtime-hours`, tray, profile, and scrobbling keys.
+          - **YTM Hybrid Rebrand & Warning Cleanup**: Replaced leftover user-facing `Sonora` strings across callback HTML, macOS app menu, ListenBrainz client name, HTTP `User-Agent`, docs, and issue templates, and cleared pre-existing `dead_code` warnings in `music`.
 
           ---
 
           ## Installation
 
           ### Windows
-          - **Setup Installer (.exe)**: `YTMHybrid-v0.4.3-Setup.exe` (Recommended)
+          - **Setup Installer (.exe)**: `YTMHybrid-v0.4.4-Setup.exe` (Recommended)
           - **Portable Executable (.exe)**: `ytm-hybrid.exe` (Standalone portable binary)
-          - **Automated ZIP Archive**: `ytm-hybrid-v0.4.3-windows-x64.zip`
-          - **MSIX Package**: Download both `ytm-hybrid-v0.4.3-windows-x64.msix` and `install-msix.bat` into the same folder, then double-click `install-msix.bat` to automatically trust the self-signed certificate and install the app. *(Note: Make sure your Windows system clock is synced if you encounter a certificate time error.)*
+          - **Automated ZIP Archive**: `ytm-hybrid-v0.4.4-windows-x64.zip`
+          - **MSIX Package**: Download both `ytm-hybrid-v0.4.4-windows-x64.msix` and `install-msix.bat` into the same folder, then double-click `install-msix.bat` to automatically trust the self-signed certificate and install the app. *(Note: Make sure your Windows system clock is synced if you encounter a certificate time error.)*
 
           ### Linux
-          - **Debian / Ubuntu / Mint (.deb)**: `ytm-hybrid_0.4.3-1_amd64.deb`
-          - **Generic Tarball (.tar.gz)**: `ytm-hybrid-v0.4.3-linux-x64.tar.gz`
-          - **AppImage**: `YTM_Hybrid-v0.4.3-x86_64.AppImage`
+          - **Debian / Ubuntu / Mint (.deb)**: `ytm-hybrid_0.4.4-1_amd64.deb`
+          - **Generic Tarball (.tar.gz)**: `ytm-hybrid-v0.4.4-linux-x64.tar.gz`
+          - **AppImage**: `YTM_Hybrid-v0.4.4-x86_64.AppImage`
 
           ### macOS
-          - **Disk Image (.dmg)**: `YTM-Hybrid-v0.4.3-x64.dmg`
+          - **Disk Image (.dmg)**: `YTM-Hybrid-v0.4.4-x64.dmg`
 
           ---
 
-          **Full Changelog**: [v0.4.2...v0.4.3](https://github.com/egehansimarikk/YtmHybridClient/compare/v0.4.2...v0.4.3)
+          **Full Changelog**: [v0.4.3...v0.4.4](https://github.com/egehansimarikk/YtmHybridClient/compare/v0.4.3...v0.4.4)
           EOF
 
       - name: Create GitHub Release

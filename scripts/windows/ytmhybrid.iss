@@ -1,6 +1,6 @@
 #define AppName "YTM Hybrid"
 #ifndef AppVersion
-  #define AppVersion "0.4.3"
+  #define AppVersion "0.4.4"
 #endif
 #define AppPublisher "Egehan Şımarık"
 #define AppExeName "ytm-hybrid.exe"

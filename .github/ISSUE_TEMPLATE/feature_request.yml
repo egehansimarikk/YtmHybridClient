@@ -1,5 +1,5 @@
 name: Feature request
-description: Suggest something Sonora should do
+description: Suggest something YTM Hybrid should do
 labels: [enhancement, needs triage]
 
 body:
@@ -7,21 +7,21 @@ body:
     id: problem
     attributes:
       label: The problem
-      description: What you are trying to do today and where Sonora gets in the way.
+      description: What you are trying to do today and where YTM Hybrid gets in the way.
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: What you want instead
+      label: Proposed solution
     validations:
       required: true
 
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives you considered
+      label: Alternatives considered
     validations:
       required: false
 
@@ -30,13 +30,14 @@ body:
     attributes:
       label: Area
       options:
-        - Playback
+        - Playback / Audio / Spatial
+        - Last.fm / Scrobbling
         - Library and browsing
         - Local music
         - Lyrics
         - Appearance and themes
-        - Settings
+        - Settings / Localization
         - Packaging and distribution
-        - Something else
+        - Other
     validations:
       required: true

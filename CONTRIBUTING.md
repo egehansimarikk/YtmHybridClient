@@ -18,8 +18,17 @@ Thank you for your interest in contributing to YTM Hybrid!
 ### Prerequisites
 
 - Rust toolchain (edition 2024, resolver 3)
+- `cmake` (required to build bundled `opusic-sys` for Opus decoding)
 - C++ compiler (for Widevine CDM support)
 - Git
+
+### Local Last.fm Credentials (Optional)
+
+Last.fm API credentials are never committed to the repository. Copy `credentials.example.json` to `credentials.json` (gitignored) or set `LASTFM_API_KEY` and `LASTFM_API_SECRET` in your environment. Resolution order:
+
+1. Runtime environment variables (`LASTFM_API_KEY`, `LASTFM_API_SECRET`)
+2. Local `credentials.json` (app config directory, then repository root)
+3. Compile-time environment variables (`option_env!`, used by GitHub Actions releases)
 
 ### Building
 
@@ -29,6 +38,7 @@ cargo run --locked --package ytm-hybrid
 cargo fmt
 cargo check --workspace
 cargo test --workspace
+cargo test -p music -p i18n --offline
 cargo clippy --workspace --all-targets
 ```
 
@@ -89,7 +99,7 @@ sonora → views → state → music
          every ui-side crate → i18n, icons → gpui
 ```
 
-See `CLAUDE.md` for detailed architectural guidelines.
+See `ANTIGRAVITY.md` for repository-specific maintenance guidelines.
 
 ## AI Usage Policy
 
