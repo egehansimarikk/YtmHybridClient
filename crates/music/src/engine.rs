@@ -117,6 +117,16 @@ pub trait Fetch: Send + Sync + 'static {
     fn reopen_to_seek(&self) -> bool {
         false
     }
+
+    /// The download error, if the underlying stream failed before EOF.
+    fn failed(&self, _loaded: &Self::Loaded) -> Option<String> {
+        None
+    }
+
+    /// Diagnostic summary of the underlying stream state when the decoder yields EOF.
+    fn ended_detail(&self, _loaded: &Self::Loaded) -> Option<String> {
+        None
+    }
 }
 
 /// Starts an engine for `fetch`. The pair it hands back is what a `PlaybackFactory` returns.
@@ -1032,11 +1042,45 @@ fn audio_loop<F: Fetch>(
         let Some(samples) = held.take(CHUNK, buffer) else {
             // the decoder is done, but its last samples are still queued
             let Some(Playing {
-                id: ended, loaded, ..
+                id: ended,
+                loaded,
+                channels,
+                rate,
+                base,
+                offset,
+                ..
             }) = current.take()
             else {
                 continue;
             };
+            let decoded_frames = written.saturating_sub(offset) / u64::from(channels).max(1);
+            let decoded_at =
+                base + Duration::from_secs_f64(decoded_frames as f64 / f64::from(rate).max(1.0));
+            let expected = fetch.length(&loaded);
+            let stream_err = fetch.failed(&loaded);
+            let detail = fetch.ended_detail(&loaded).unwrap_or_default();
+            let short = expected
+                .is_some_and(|exp| decoded_at + Duration::from_secs(2) < exp);
+            if stream_err.is_some() || short {
+                log::warn!(
+                    "playback: {ended} decoder ended early at {decoded_at:?} (expected {expected:?}), failed={stream_err:?} {detail}"
+                );
+            } else {
+                log::debug!(
+                    "playback: {ended} decoder ended at {decoded_at:?} (expected {expected:?}) {detail}"
+                );
+            }
+            if handle_stream_error(stream_err, &ended, &events) {
+                // Do not emit PlaybackEvent::Ended or start a gapless join on a failed stream.
+                queued = None;
+                joining = None;
+                heard = None;
+                written = 0;
+                playing = false;
+                paced.pause();
+                cue.clear();
+                continue;
+            }
             let next = queued.take().and_then(|(id, loaded)| {
                 let duration = fetch.length(&loaded);
                 current = Playing::open(
@@ -1068,6 +1112,24 @@ fn audio_loop<F: Fetch>(
         }
         written += count;
     }
+}
+
+/// Emits `PlaybackEvent::Unavailable` and returns `true` when the underlying stream failed,
+/// preventing a broken download from being misreported as `PlaybackEvent::Ended`.
+fn handle_stream_error(
+    stream_err: Option<String>,
+    ended: &str,
+    events: &UnboundedSender<PlaybackEvent>,
+) -> bool {
+    if stream_err.is_some() {
+        events
+            .send(PlaybackEvent::Unavailable {
+                id: Some(ended.to_owned()),
+            })
+            .ok();
+        return true;
+    }
+    false
 }
 
 /// The gain a track plays at: unity with normalisation off or no loudness known, and otherwise
@@ -1135,6 +1197,26 @@ mod tests {
             },
         );
         assert_eq!(current.as_deref(), Some("three"));
+    }
+
+    #[test]
+    fn a_failed_stream_emits_unavailable_instead_of_ended() {
+        let (tx, mut rx) = unbounded_channel();
+        assert!(handle_stream_error(
+            Some("stream stalled at byte 1048576".to_owned()),
+            "track-1",
+            &tx
+        ));
+        let event = rx.try_recv().expect("expected Unavailable event");
+        assert!(matches!(event, PlaybackEvent::Unavailable { id: Some(ref id) } if id == "track-1"));
+        assert!(rx.try_recv().is_err(), "must not emit any Ended event");
+    }
+
+    #[test]
+    fn a_clean_eof_allows_normal_track_end() {
+        let (tx, mut rx) = unbounded_channel();
+        assert!(!handle_stream_error(None, "track-1", &tx));
+        assert!(rx.try_recv().is_err());
     }
 
     #[test]

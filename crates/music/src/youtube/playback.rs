@@ -125,6 +125,20 @@ impl Fetch for YouTube {
         true
     }
 
+    fn failed(&self, loaded: &Loaded) -> Option<String> {
+        loaded.stream.failed()
+    }
+
+    fn ended_detail(&self, loaded: &Loaded) -> Option<String> {
+        Some(format!(
+            "arrived={} total={:?} done={} edit_take={:?}",
+            loaded.stream.arrived(),
+            loaded.stream.total(),
+            loaded.stream.done(),
+            loaded.edit.and_then(|edit| edit.take),
+        ))
+    }
+
     /// Builds a decoder over the stream, trimmed to what the edit list says is heard, and
     /// places it at `at`.
     ///
